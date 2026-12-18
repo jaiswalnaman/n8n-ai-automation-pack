@@ -1,0 +1,14 @@
+{
+  "name": "n8n-ai-automation-pack",
+  "version": "1.0.0",
+  "description": "Three importable n8n AI workflows for small businesses: lead qualifier with approval, FAQ bot with human handoff, daily AI brief.",
+  "license": "MIT",
+  "author": "Naman Jaiswal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "validate": "node scripts/validate.mjs",
+    "test": "node scripts/validate.mjs && node scripts/test-code-nodes.mjs"
+  },
+  "engines": { "node": ">=18" }
+}
