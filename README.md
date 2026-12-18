@@ -27,6 +27,8 @@ scripts/
 
 Requirements: n8n 1.x (self-hosted or n8n Cloud), Node.js 18+ only if you want to run the scripts.
 
+Tested: all three files import cleanly with `n8n import:workflow` on n8n 1.123.110, and every node type and version used exists in that release. Live runs need your own credentials, so the AI outputs below are examples, not recorded runs.
+
 ## How to import
 
 1. In n8n, open **Workflows -> Create workflow**.
