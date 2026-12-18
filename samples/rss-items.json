@@ -1,0 +1,8 @@
+[
+  { "title": "QuickBite cuts delivery fee for small restaurants in Hyderabad", "link": "https://news.example/1", "contentSnippet": "The food app said the change applies from next week.", "hours_ago": 2 },
+  { "title": "UPI payments hit a new monthly record", "link": "https://news.example/2", "contentSnippet": "Small merchants drove most of the growth.", "hours_ago": 5 },
+  { "title": "UPI payments hit a new monthly record", "link": "https://news.example/2b", "contentSnippet": "Duplicate from a second feed.", "hours_ago": 5 },
+  { "title": "New GST filing rules for small businesses explained", "link": "https://news.example/3", "contentSnippet": "Quarterly filers get a simpler form.", "hours_ago": 9 },
+  { "title": "Rice prices steady as monsoon stocks arrive", "link": "https://news.example/4", "contentSnippet": "Wholesale prices flat this week.", "hours_ago": 20 },
+  { "title": "Old story from last week", "link": "https://news.example/5", "contentSnippet": "Should be filtered out.", "hours_ago": 60 }
+]
