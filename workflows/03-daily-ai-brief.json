@@ -1,0 +1,185 @@
+{
+  "name": "03 - Daily AI brief: news + watchlist -> Telegram and email",
+  "nodes": [
+    {
+      "id": "c3000000-0000-4000-8000-000000000001",
+      "name": "Every morning 8 am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300],
+      "parameters": {
+        "rule": { "interval": [{ "triggerAtHour": 8, "triggerAtMinute": 0 }] }
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000002",
+      "name": "Brief settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 300],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            { "id": "s1", "name": "feeds", "type": "string", "value": "https://news.google.com/rss/search?q=small+business+india&hl=en-IN&gl=IN&ceid=IN:en\nhttps://news.google.com/rss/search?q=artificial+intelligence&hl=en-IN&gl=IN&ceid=IN:en" },
+            { "id": "s2", "name": "brief_topic", "type": "string", "value": "my market: small businesses in India" },
+            { "id": "s3", "name": "max_headlines", "type": "number", "value": 25 },
+            { "id": "s4", "name": "hours_back", "type": "number", "value": 24 },
+            { "id": "s5", "name": "telegram_chat_id", "type": "string", "value": "YOUR_TELEGRAM_CHAT_ID" },
+            { "id": "s6", "name": "owner_email", "type": "string", "value": "you@example.com" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000003",
+      "name": "One item per feed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300],
+      "parameters": {
+        "jsCode": "// Turn the feed list (one URL per line or comma) into one item per feed.\nconst raw = String($('Brief settings').first().json.feeds || '');\nconst urls = [...new Set(raw.split(/[\\n,]/).map(s => s.trim()).filter(s => /^https?:\\/\\//.test(s)))];\nreturn urls.map(url => ({ json: { url } }));\n"
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000004",
+      "name": "Read RSS feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [660, 300],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000005",
+      "name": "Pick fresh headlines",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 300],
+      "parameters": {
+        "jsCode": "// Keep recent, de-duplicated headlines, newest first.\nconst cfg = $('Brief settings').first().json;\nconst since = Date.now() - Number(cfg.hours_back || 24) * 3600 * 1000;\nconst seen = new Set();\nconst fresh = [];\nfor (const { json: a } of $input.all()) {\n  if (!a || !a.title) continue; // skips feed errors and empty results\n  const key = a.title.toLowerCase().replace(/\\s+/g, ' ').slice(0, 90);\n  if (seen.has(key)) continue;\n  seen.add(key);\n  const t = new Date(a.isoDate || a.pubDate || 0).getTime();\n  if (t && t < since) continue;\n  fresh.push({ title: a.title, link: a.link, time: t, snippet: String(a.contentSnippet || '').slice(0, 200) });\n}\nfresh.sort((x, y) => y.time - x.time);\nconst top = fresh.slice(0, Number(cfg.max_headlines || 25));\nconst headlines = top.map((a, i) => `${i + 1}. ${a.title}${a.snippet ? ' - ' + a.snippet : ''} (${a.link})`).join('\\n');\nreturn [{ json: { headline_count: top.length, headlines: headlines || 'No fresh headlines today.' } }];\n"
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000006",
+      "name": "Read watchlist sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [1100, 300],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "YOUR_GOOGLE_SHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Watchlist" },
+        "options": {}
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000007",
+      "name": "Build brief input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 300],
+      "parameters": {
+        "jsCode": "// Combine headlines with the watchlist (competitors, products, prices, anything you track).\n// Sheet columns: name, type, note\nconst news = $('Pick fresh headlines').first().json;\nconst watch = $input.all().map(i => i.json).filter(r => r.name);\nconst text = news.headlines.toLowerCase();\nconst lines = watch.map(r => {\n  const hit = text.includes(String(r.name).toLowerCase());\n  return `- ${r.name}${r.type ? ' [' + r.type + ']' : ''}${r.note ? ': ' + r.note : ''}${hit ? '  <-- MENTIONED IN TODAY\\'S NEWS' : ''}`;\n});\nreturn [{ json: {\n  headlines: news.headlines,\n  headline_count: news.headline_count,\n  watchlist: lines.join('\\n') || '(watchlist is empty)',\n  mentioned: watch.filter(r => text.includes(String(r.name).toLowerCase())).map(r => r.name)\n} }];\n"
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000008",
+      "name": "Write daily brief",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [1540, 300],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Topic: {{ $('Brief settings').first().json.brief_topic }}\nDate: {{ $now.toFormat('dd LLL yyyy') }}\n\nWatchlist:\n{{ $json.watchlist }}\n\nHeadlines from the last {{ $('Brief settings').first().json.hours_back }} hours ({{ $json.headline_count }}):\n{{ $json.headlines }}",
+        "hasOutputParser": false,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You write a short morning brief for a busy small business owner.\n\nFormat (plain text, no markdown tables, under 220 words):\nDAILY BRIEF - <date>\n\nTop 3 things to know:\n1. ...\n2. ...\n3. ...\n\nWatchlist: one line per watchlist item that appears in the news; if none, write 'No watchlist news today.'\n\nOne thing to do today: a single practical suggestion.\n\nRules: use only the headlines given; do not invent numbers or events; keep each point to one or two lines; include the source link after each top point."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000009",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [1540, 520],
+      "parameters": {
+        "model": { "__rl": true, "mode": "list", "value": "gpt-4o-mini" },
+        "options": { "temperature": 0.3 }
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000010",
+      "name": "Send brief on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1780, 200],
+      "webhookId": "c3000000-0000-4000-8000-0000000000aa",
+      "parameters": {
+        "chatId": "={{ $('Brief settings').first().json.telegram_chat_id }}",
+        "text": "={{ String($json.text || '').slice(0, 4000) }}",
+        "additionalFields": { "appendAttribution": false, "disable_web_page_preview": true }
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000011",
+      "name": "Email brief to owner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1780, 420],
+      "webhookId": "c3000000-0000-4000-8000-0000000000bb",
+      "notes": "owner-only: goes to the business owner's own inbox, never to customers.",
+      "parameters": {
+        "sendTo": "={{ $('Brief settings').first().json.owner_email }}",
+        "subject": "=Daily brief - {{ $now.toFormat('dd LLL yyyy') }}",
+        "emailType": "text",
+        "message": "={{ $json.text }}",
+        "options": { "appendAttribution": false }
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000012",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-60, -40],
+      "parameters": {
+        "width": 640,
+        "height": 300,
+        "content": "## Daily AI brief\n1. Runs every morning at 8 am (change it in the trigger; set your time zone in workflow settings).\n2. Reads the RSS feeds listed in **Brief settings** and keeps fresh, de-duplicated headlines.\n3. Reads your **Watchlist** sheet (columns: name, type, note) - competitors, products, suppliers.\n4. The AI writes a short brief: top 3 items, watchlist mentions, one thing to do today.\n5. Sends it to your Telegram and your own inbox.\n\nEdit **Brief settings** to change feeds, topic, chat ID and email."
+      }
+    }
+  ],
+  "connections": {
+    "Every morning 8 am": { "main": [[{ "node": "Brief settings", "type": "main", "index": 0 }]] },
+    "Brief settings": { "main": [[{ "node": "One item per feed", "type": "main", "index": 0 }]] },
+    "One item per feed": { "main": [[{ "node": "Read RSS feed", "type": "main", "index": 0 }]] },
+    "Read RSS feed": { "main": [[{ "node": "Pick fresh headlines", "type": "main", "index": 0 }]] },
+    "Pick fresh headlines": { "main": [[{ "node": "Read watchlist sheet", "type": "main", "index": 0 }]] },
+    "Read watchlist sheet": { "main": [[{ "node": "Build brief input", "type": "main", "index": 0 }]] },
+    "Build brief input": { "main": [[{ "node": "Write daily brief", "type": "main", "index": 0 }]] },
+    "OpenAI Chat Model": { "ai_languageModel": [[{ "node": "Write daily brief", "type": "ai_languageModel", "index": 0 }]] },
+    "Write daily brief": {
+      "main": [[
+        { "node": "Send brief on Telegram", "type": "main", "index": 0 },
+        { "node": "Email brief to owner", "type": "main", "index": 0 }
+      ]]
+    }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1", "timezone": "Asia/Kolkata" },
+  "active": false,
+  "meta": { "templateCredsSetupCompleted": false },
+  "tags": []
+}
